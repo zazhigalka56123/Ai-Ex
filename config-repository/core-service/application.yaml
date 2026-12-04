@@ -59,6 +59,8 @@ springdoc:
     path: /swagger-ui.html
     urls-primary-name: core
     urls:
+      - name: files
+        url: /v3/api-docs/files
       - name: core
         url: /v3/api-docs/all
       - name: iam

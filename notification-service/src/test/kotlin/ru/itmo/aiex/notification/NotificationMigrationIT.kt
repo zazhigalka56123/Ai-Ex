@@ -16,6 +16,7 @@ import reactor.test.StepVerifier
 @ActiveProfiles("test")
 @SpringBootTest(
     properties = [
+        "spring.kafka.listener.auto-startup=false",
         "ai-ex.security.jwt-secret=test-only-jwt-secret-at-least-32-bytes",
         "spring.cloud.config.enabled=false", "spring.config.import=", "eureka.client.enabled=false",
         "spring.cloud.discovery.enabled=false",

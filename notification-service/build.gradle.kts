@@ -4,6 +4,7 @@ plugins {
 }
 
 dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation(project(":shared-security"))
     implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation(platform(libs.spring.cloud.dependencies))

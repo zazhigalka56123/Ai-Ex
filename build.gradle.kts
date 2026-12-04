@@ -6,6 +6,7 @@ plugins {
 }
 
 dependencies {
+    kover(project(":file-service"))
     kover(project(":app"))
     kover(project(":iam-service"))
     kover(project(":notification-service"))

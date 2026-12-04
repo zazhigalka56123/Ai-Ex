@@ -1,0 +1,5 @@
+ai-ex:
+  files:
+    directory: ${FILE_STORAGE_DIRECTORY:./data/files}
+springdoc:
+  paths-to-match: /api/**

@@ -5,6 +5,7 @@ RUN ./gradlew --no-daemon --console=plain bootJar -x test
 
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S ai-ex && adduser -S -G ai-ex ai-ex
+RUN mkdir -p /app/data && chown ai-ex:ai-ex /app/data
 WORKDIR /app
 ARG MODULE=app
 COPY --from=build --chown=ai-ex:ai-ex /workspace/${MODULE}/build/libs/service.jar /app/service.jar

@@ -1,17 +1,20 @@
-# «Привет, спишь?» — лабораторная работа 3
+# «Привет, спишь?» — лабораторная работа 4
 
-Система разделена на три бизнес-сервиса. Каждый запускается отдельным процессом, получает настройки из Spring Cloud Config Server и регистрируется в Eureka. Внешние HTTP- и WebSocket-запросы проходят через Spring Cloud Gateway.
+Система разделена на четыре бизнес-сервиса. Каждый запускается отдельным процессом, получает настройки из Spring Cloud Config Server и регистрируется в Eureka. Внешние HTTP- и WebSocket-запросы проходят через Spring Cloud Gateway.
 
 | Модуль | Назначение | Хранилище | Порт |
 | --- | --- | --- | --- |
 | `app` / `core-service` | Персоны, импорт переписок, диалоги, LLM-агент, консультации, модерация | PostgreSQL + JPA | 8083 |
 | `iam-service` | Пользователи, роли, проверка текущего пользователя | PostgreSQL + JPA + Reactor | 8081 |
 | `notification-service` | Доставка и история уведомлений | PostgreSQL + R2DBC + WebFlux | 8082 |
+| `file-service` | Загрузка, метаданные и получение собственных файлов | Отдельный файловый том | 8084 |
 | `config-server` | Централизованные настройки из `config-repository` | Native configuration repository | 8888 |
 | `discovery-server` | Eureka Service Registry | — | 8761 |
 | `gateway` | Маршрутизация и Circuit Breaker | — | 8080 |
 
 `shared-kernel` содержит общие типы и контракты, `shared-web` — инфраструктуру MVC, `shared-security` — общую проверку и выпуск JWT. Эти модули не являются запускаемыми сервисами и не содержат бизнес-репозиториев.
+
+ЛР4 добавляет Kafka KRaft из **трёх брокеров**, три топика уведомлений и три DLT (replication factor 3, min ISR 2), Kafka UI на http://localhost:8090 и файловый микросервис. Уведомления доставляются через Kafka с transactional outbox и идемпотентным потребителем. Подробности, API файлов и сценарий защиты: [ЛР4](docs/lab4-defense.md).
 
 ## Запуск
 
@@ -19,7 +22,7 @@
 
 Перед первым запуском скопируйте `.env.example` в `.env` и задайте:
 
-- `JWT_SECRET` — случайный секрет не короче 32 байт, общий для Gateway и трёх бизнес-сервисов. Например, его можно получить командой `openssl rand -hex 32`.
+- `JWT_SECRET` — случайный секрет не короче 32 байт, общий для Gateway и четырёх бизнес-сервисов. Например, его можно получить командой `openssl rand -hex 32`.
 - `BOOTSTRAP_ADMIN_EMAIL` и `BOOTSTRAP_ADMIN_PASSWORD` — данные первого супервайзера. Пароль: от 12 символов, не больше 72 байт UTF-8.
 
 Секреты не заданы в репозитории. Первый супервайзер создаётся при старте IAM; если выбран существующий демо-администратор без пароля, ему назначается пароль. Повторный запуск не сбрасывает установленный пароль и не повышает роль существующего обычного пользователя.
@@ -32,7 +35,7 @@ docker compose up -d --build --wait --wait-timeout 600
 
 - Веб-интерфейс: http://localhost:8081/
 - API и Swagger UI: http://localhost:8081/swagger-ui.html
-- В общем Swagger UI выберите `core`, `iam` или `notifications`. Спецификации и запросы «Try it out» доступны через Gateway; внутренние `/internal/**` не публикуются в документации.
+- В общем Swagger UI выберите `core`, `iam`, `notifications` или `files`. Спецификации и запросы «Try it out» доступны через Gateway; внутренние `/internal/**` не публикуются в документации.
 - Eureka: http://localhost:8761
 - Конфигурация: http://localhost:8888/core-service/default
 
@@ -47,13 +50,14 @@ docker compose down
 Для запуска без контейнеризации JVM:
 
 ```sh
-docker compose up -d core-db iam-db notification-db
+docker compose up -d core-db iam-db notification-db kafka-ui
 ./gradlew bootJar
 java -jar config-server/build/libs/service.jar
 java -jar discovery-server/build/libs/service.jar
 java -jar iam-service/build/libs/service.jar
 java -jar notification-service/build/libs/service.jar
 java -jar app/build/libs/service.jar
+java -jar file-service/build/libs/service.jar
 java -jar gateway/build/libs/service.jar
 ```
 
@@ -65,15 +69,15 @@ java -jar gateway/build/libs/service.jar
 
 ## Взаимодействие
 
-Gateway направляет `/api/v1/users/**` и `/api/v1/auth/**` в IAM, `/api/v1/notifications/**` — в сервис уведомлений, остальные API и `/api/v1/conversations/*/ws` — в core. Адреса сервисов определяются через Eureka и Spring Cloud LoadBalancer.
+Gateway направляет `/api/v1/users/**` и `/api/v1/auth/**` в IAM, `/api/v1/notifications/**` — в сервис уведомлений, `/api/v1/files/**` — в файловый сервис, остальные API и `/api/v1/conversations/*/ws` — в core. Адреса сервисов определяются через Eureka и Spring Cloud LoadBalancer.
 
 Core проверяет пользователей, получает имена специалистов и метрики через OpenFeign. Сервис уведомлений также проверяет пользователя через Feign; блокирующий вызов выполняется на `boundedElastic`, вне Netty event loop.
 
 IAM возвращает `Flux<UserResponse>` для списка пользователей и `Mono` для одиночных результатов. Заголовки пагинации и `Link` формируются до выдачи элементов списка. Вызовы транзакционных JPA-сервисов выполняются лениво через `Mono.fromCallable(...).subscribeOn(Schedulers.boundedElastic())`; DTO формируются на том же рабочем потоке. JPA остаётся блокирующим, его транзакции не переносятся между потоками.
 
-Уведомления сохраняются и читаются через Spring Data R2DBC и Reactor. Контроллер возвращает `Flux<NotificationResponse>` с элементами JSON-массива, заголовки пагинации устанавливает через `ServerHttpResponse`. Реактивный `WebFilter` возвращает `X-Trace-Id`, сохраняет корректный входящий идентификатор или создаёт новый и помещает его в атрибуты запроса и Reactor Context. Core записывает уведомление в transactional outbox вместе с бизнес-изменением. Фоновый обработчик отправляет его через Feign и повторяет отправку после ошибки. Идентификатор сообщения постоянный, `ON CONFLICT DO NOTHING` исключает дубликаты при повторной доставке. Отправитель, как в лабораторной №1, фиксирует доставку в журнале; внешняя почта не подключена.
+Уведомления сохраняются и читаются через Spring Data R2DBC и Reactor. Контроллер возвращает `Flux<NotificationResponse>` с элементами JSON-массива, заголовки пагинации устанавливает через `ServerHttpResponse`. Реактивный `WebFilter` возвращает `X-Trace-Id`, сохраняет корректный входящий идентификатор или создаёт новый и помещает его в атрибуты запроса и Reactor Context. Core записывает уведомление в transactional outbox вместе с бизнес-изменением. Фоновый обработчик отправляет его через Kafka и повторяет отправку после ошибки. Потребитель фиксирует offset после сохранения уведомления; ошибки после повторов попадают в DLT. Идентификатор сообщения постоянный, `ON CONFLICT DO NOTHING` исключает дубликаты при повторной доставке. Отправитель, как в лабораторной №1, фиксирует доставку в журнале; внешняя почта не подключена.
 
-Resilience4j защищает Feign-вызовы и маршруты Gateway. После пяти вызовов при доле ошибок от 50% circuit breaker открывается на 10 секунд. Ошибки доступности возвращаются как HTTP 503; недоступность уведомлений оставляет записи в очереди. Настройки таймаутов и порогов находятся в Config Server.
+Resilience4j защищает Feign-вызовы и маршруты Gateway. После пяти вызовов при доле ошибок от 50% circuit breaker открывается на 10 секунд. Ошибки доступности возвращаются как HTTP 503; недоступность Notifications оставляет сообщения в Kafka, а недоступность Kafka — в outbox. Настройки таймаутов и порогов находятся в Config Server.
 
 ## API
 
@@ -127,13 +131,13 @@ python3 scripts/smoke-lab2.py --resilience
 
 Тесты ЛР3 дополнительно проверяют подпись и срок JWT, запрет подмены `X-User-Id`, вход заблокированного пользователя, создание учётных записей только супервайзером, BCrypt и отсутствие паролей в ответах, разделение пользовательского и служебного доступа. `docs/demo.sh` принимает JWT демо-пользователей через `ADMIN_TOKEN`, `SPECIALIST_TOKEN`, `CLIENT_TOKEN`.
 
-Тесты проверяют бизнес-правила core, API IAM, выполнение JPA на `boundedElastic`, R2DBC-пагинацию и доступ, идемпотентную доставку и повторные попытки outbox. Сквозная проверка требует запущенной системы и обращается к Gateway, Eureka и Config Server. Режим `--resilience` сначала останавливает IAM и проверяет 503 непосредственно от работающего Notifications и состояние его Circuit Breaker OPEN, затем восстановление 200/CLOSED. После этого отдельно проверяет доставку outbox при остановке и восстановлении Notifications. Актуальный сценарий защиты — в [docs/lab3-defense.md](docs/lab3-defense.md). Инструкция lab2 сохранена как историческая и использует старую авторизацию.
+Тесты проверяют бизнес-правила core, API IAM, выполнение JPA на `boundedElastic`, R2DBC-пагинацию и доступ, идемпотентную доставку и повторные попытки outbox. Сквозная проверка требует запущенной системы и обращается к Gateway, Eureka и Config Server. Режим `--resilience` сначала останавливает IAM и проверяет 503 непосредственно от работающего Notifications и состояние его Circuit Breaker OPEN, затем восстановление 200/CLOSED. После этого отдельно проверяет доставку outbox при остановке и восстановлении Notifications. Актуальный сценарий защиты — в [docs/lab4-defense.md](docs/lab4-defense.md). Инструкция lab2 сохранена как историческая и использует старую авторизацию.
 
 ## Миграции, ошибки и покрытие
 
 Notifications создаёт и обновляет схему через Liquibase по отдельному JDBC-соединению (`NOTIFICATION_JDBC_URL`). Рабочие запросы остаются R2DBC. Первая миграция принимает существующую таблицу из прежнего `schema.sql` без удаления данных; следующие изменения схемы добавляются новыми changeSet.
 
-Ответ списка уведомлений описан DTO `NotificationResponse`. Ошибки Notifications возвращаются как ProblemDetail с `code` и `traceId`; стандартные HTTP-заголовки ошибок сохраняются. Gateway нормализует trace ID и передаёт его в запросах к бизнес-сервисам; fallback также содержит этот ID. Notifications передаёт trace ID в IAM явно из Reactor Context. Core передаёт его в Feign при формировании вызова, до переключения потока Circuit Breaker. Фоновая доставка outbox использует UUID события как trace ID повторных попыток.
+Ответ списка уведомлений описан DTO `NotificationResponse`. Ошибки Notifications возвращаются как ProblemDetail с `code` и `traceId`; стандартные HTTP-заголовки ошибок сохраняются. Gateway нормализует trace ID и передаёт его в запросах к бизнес-сервисам; fallback также содержит этот ID. Notifications передаёт trace ID в IAM явно из Reactor Context. Core передаёт его в Feign при формировании вызова, до переключения потока Circuit Breaker. Kafka-событие сохраняет исходный UUID уведомления во всех повторных попытках.
 
 Notifications хранит только подтверждённые доставки: `id`, `recipient_id`, `type`, `payload`, `created_at`. Публичный DTO содержит `id`, `type`, `payload`, `createdAt`; статуса, счётчика попыток, второго времени и фильтра по статусу нет. Метрика `notifications.sent` считает записи истории. Ожидание и повторы принадлежат outbox core. Миграция `notification-003-delivery-history` удаляет старые поля, сохраняя записи. Если в старой БД есть `PENDING` или `FAILED`, миграция останавливается: такие записи нужно отдельно разобрать, а не считать доставленными.
 

@@ -12,9 +12,6 @@ import org.springframework.http.server.reactive.ServerHttpResponse
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PathVariable
-import org.springframework.web.bind.annotation.PutMapping
-import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
@@ -24,7 +21,6 @@ import reactor.core.scheduler.Schedulers
 import ru.itmo.aiex.notification.dto.NotificationResponse
 import ru.itmo.aiex.notification.dto.toResponse
 import ru.itmo.aiex.notification.service.IdentityClient
-import ru.itmo.aiex.notification.service.NotificationCommand
 import ru.itmo.aiex.notification.service.NotificationService
 import ru.itmo.aiex.notification.web.TraceIdWebFilter
 import tools.jackson.databind.json.JsonMapper
@@ -35,9 +31,6 @@ import java.util.UUID
 class NotificationController(private val service: NotificationService, private val users: IdentityClient, private val json: JsonMapper) {
     @GetMapping("/internal/metrics")
     fun metrics(): Mono<Map<String, Long>> = service.collectMetrics()
-
-    @PutMapping("/internal/notifications/{id}")
-    fun deliver(@PathVariable id: UUID, @RequestBody command: NotificationCommand): Mono<UUID> = service.deliver(id, command)
 
     @GetMapping("/api/v1/notifications", produces = [MediaType.APPLICATION_JSON_VALUE])
     @Operation(

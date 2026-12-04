@@ -56,6 +56,9 @@ abstract class AbstractIntegrationTest {
     @MockkBean
     protected lateinit var notificationClient: NotificationClient
 
+    @MockkBean
+    protected lateinit var notificationDelivery: ru.itmo.aiex.notification.service.NotificationDelivery
+
     @Autowired private lateinit var traceIdFilter: TraceIdFilter
 
     @Autowired private lateinit var webContext: WebApplicationContext
@@ -90,7 +93,7 @@ abstract class AbstractIntegrationTest {
         every { identityClient.metrics(any()) } answers { mapOf("users.active" to users.size.toLong(), "users.blocked" to 0L) }
         every { notificationClient.metrics(any()) } returns
             mapOf("notifications.sent" to 0L)
-        every { notificationClient.deliver(any(), any(), any()) } answers { firstArg() }
+        every { notificationDelivery.deliver(any(), any()) } returns Unit
     }
 
     protected fun createUser(vararg roles: RoleCode = arrayOf(RoleCode.USER), displayName: String = "Тестовый пользователь"): UUID {

@@ -30,13 +30,14 @@ import java.util.UUID
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
+        "spring.kafka.listener.auto-startup=false",
         "ai-ex.security.jwt-secret=test-only-jwt-secret-at-least-32-bytes",
         "spring.config.import=", "spring.cloud.config.enabled=false", "eureka.client.enabled=false",
         "spring.cloud.discovery.enabled=false",
         "spring.liquibase.change-log=classpath:db/changelog/db.changelog-master.yaml",
     ],
 )
-@AutoConfigureWebTestClient
+@AutoConfigureWebTestClient(timeout = "30s")
 class NotificationIT {
     @Autowired lateinit var database: DatabaseClient
 

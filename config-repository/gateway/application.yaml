@@ -10,6 +10,16 @@ spring:
             connect-timeout: 2000
             response-timeout: 30s
           routes:
+            - id: files-openapi
+              uri: lb://file-service
+              predicates:
+                - Path=/v3/api-docs/files
+              filters:
+                - SetPath=/v3/api-docs
+            - id: files
+              uri: lb://file-service
+              predicates:
+                - Path=/api/v1/files,/api/v1/files/**
             - id: iam-openapi
               uri: lb://iam-service
               predicates:

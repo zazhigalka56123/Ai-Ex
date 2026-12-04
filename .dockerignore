@@ -7,3 +7,5 @@
 .env
 docs/
 **/*.log
+data/
+**/data/files/

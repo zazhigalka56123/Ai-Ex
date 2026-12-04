@@ -5,6 +5,7 @@ plugins {
 }
 
 dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
     testFixturesApi("org.springframework.security:spring-security-test")
     implementation(project(":shared-web"))
     implementation(platform(libs.spring.cloud.dependencies))

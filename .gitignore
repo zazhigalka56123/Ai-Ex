@@ -61,3 +61,6 @@ Desktop.ini
 *.bak
 *.orig
 *.rej
+
+# Локальное хранилище файлов
+**/data/files/

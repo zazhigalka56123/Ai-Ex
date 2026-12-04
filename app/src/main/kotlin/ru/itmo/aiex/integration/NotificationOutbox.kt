@@ -8,11 +8,9 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PathVariable
-import org.springframework.web.bind.annotation.PutMapping
-import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
 import ru.itmo.aiex.notification.service.NotificationCommand
+import ru.itmo.aiex.notification.service.NotificationDelivery
 import ru.itmo.aiex.notification.service.NotificationPort
 import tools.jackson.databind.json.JsonMapper
 import java.util.UUID
@@ -21,13 +19,6 @@ import java.util.UUID
 interface NotificationClient {
     @GetMapping("/internal/metrics")
     fun metrics(@RequestHeader("X-Trace-Id", required = false) traceId: String? = MDC.get("traceId")): Map<String, Long>
-
-    @PutMapping("/internal/notifications/{id}")
-    fun deliver(
-        @PathVariable id: UUID,
-        @RequestBody command: NotificationCommand,
-        @RequestHeader("X-Trace-Id") traceId: String = id.toString(),
-    ): UUID
 }
 
 @Component
@@ -41,7 +32,7 @@ class NotificationOutbox(private val jdbc: JdbcTemplate, private val json: JsonM
 }
 
 @Component
-class NotificationOutboxDispatcher(private val jdbc: JdbcTemplate, private val client: NotificationClient, private val json: JsonMapper) {
+class NotificationOutboxDispatcher(private val jdbc: JdbcTemplate, private val client: NotificationDelivery, private val json: JsonMapper) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Scheduled(fixedDelayString = "\${ai-ex.outbox.delay-ms:2000}", initialDelayString = "\${ai-ex.outbox.delay-ms:2000}")

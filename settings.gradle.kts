@@ -29,3 +29,5 @@ include("discovery-server")
 include("gateway")
 include("iam-service")
 include("notification-service")
+
+include("file-service")
